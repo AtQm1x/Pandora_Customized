@@ -5,7 +5,11 @@ cd "$(dirname "$0")/.."
 
 version="$1"
 if [ -z "$version" ] || [ "$version" = "latest" ] || [[ ! "$version" =~ ^v?[0-9] ]]; then
-    version=$(grep -m 1 'version =' Cargo.toml | cut -d '"' -f 2 || echo "5.3.1")
+    version=$(grep -m 1 'version =' Cargo.toml | cut -d '"' -f 2)
+    if [ -z "$version" ]; then
+        echo "Failed to read version from Cargo.toml" >&2
+        exit 1
+    fi
 fi
 
 version=${version#v}
@@ -22,7 +26,9 @@ cp -f target/x86_64-unknown-linux-gnu/release/pandora_launcher dist/PandoraLaunc
 
 cargo install cargo-packager || true
 export NO_STRIP=true
-env -u CARGO_PACKAGER_SIGN_PRIVATE_KEY NO_STRIP=true cargo packager --config '{'\
+run_packager() {
+    chmod 755 ~/.cache/.cargo-packager/AppImage/AppRun-* 2>/dev/null || true
+    env -u CARGO_PACKAGER_SIGN_PRIVATE_KEY NO_STRIP=true cargo packager --config '{'\
 '  "name": "pandora-launcher",'\
 '  "outDir": "./dist",'\
 '  "formats": ["deb", "appimage"],'\
@@ -34,6 +40,11 @@ env -u CARGO_PACKAGER_SIGN_PRIVATE_KEY NO_STRIP=true cargo packager --config '{'
 '  "binaries": [{ "path": "PandoraLauncher-Linux-x86_64", "main": true }],'\
 '  "icons": ["package/windows_icons/icon_16x16.png", "package/windows_icons/icon_32x32.png", "package/windows_icons/icon_48x48.png", "package/windows_icons/icon_256x256.png"]'\
 '}'
+}
+if ! run_packager; then
+    chmod 755 ~/.cache/.cargo-packager/AppImage/AppRun-* 2>/dev/null || true
+    run_packager
+fi
 
 mv -f dist/PandoraLauncher-Linux-x86_64 dist/PandoraLauncher-Linux-x86_64-Portable
 mv -f 'dist/PandoraLauncher-Linux-x86_64_'$version'_x86_64.AppImage' dist/PandoraLauncher-Linux-x86_64.AppImage

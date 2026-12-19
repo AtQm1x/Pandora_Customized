@@ -23,10 +23,10 @@ jobs:
             os: windows-latest
             targets: x86_64-pc-windows-msvc
             buildscript: ./scripts/build_windows.sh
-          - os_name: MacOS-arm64
-            os: macos-latest
-            targets: aarch64-apple-darwin,x86_64-apple-darwin
-            buildscript: ./scripts/build_mac.sh
+          # - os_name: MacOS-arm64
+          #   os: macos-latest
+          #   targets: aarch64-apple-darwin,x86_64-apple-darwin
+          #   buildscript: ./scripts/build_mac.sh
 
     runs-on: ${{ matrix.platform.os }}
     environment: production
