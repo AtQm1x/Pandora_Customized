@@ -276,7 +276,7 @@ impl Render for Accounts {
                 let backend_handle = self.backend_handle.clone();
                 move |_, window, cx| {
                     let server_input = cx.new(|cx| {
-                        InputState::new(window, cx).placeholder("Server URL").default_value("https://authserver.ely.by/api/authlib-injector".to_string())
+                        InputState::new(window, cx).placeholder("Server URL").default_value("https://account.ely.by/api/authlib-injector".to_string())
                     });
                     let email_input = cx.new(|cx| InputState::new(window, cx).placeholder("Email"));
                     let password_input = cx.new(|cx| {

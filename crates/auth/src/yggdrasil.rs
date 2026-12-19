@@ -126,13 +126,44 @@ async fn parse_error_response(response: reqwest::Response) -> YggdrasilError {
     YggdrasilError::NonOkHttpStatus(status)
 }
 
+/// Normalize an authlib-injector server URL to its canonical base API root.
+/// Removes trailing endpoint paths (/authserver/authenticate, etc.)
+/// and corrects common URL mistakes (e.g. authserver.ely.by -> account.ely.by/api/authlib-injector).
+pub fn normalize_authlib_url(raw_url: &str) -> String {
+    let mut url = raw_url.trim().trim_end_matches('/').to_string();
+    if url.contains("authserver.ely.by") {
+        url = url.replace("authserver.ely.by", "account.ely.by");
+    }
+    if url == "https://account.ely.by" || url == "http://account.ely.by" {
+        url.push_str("/api/authlib-injector");
+    } else if url == "https://ely.by" || url == "http://ely.by" {
+        url = "https://account.ely.by/api/authlib-injector".to_string();
+    }
+
+    for suffix in [
+        "/authserver/authenticate",
+        "/authserver/refresh",
+        "/authserver/validate",
+        "/authserver",
+        "/authenticate",
+        "/refresh",
+        "/validate",
+    ] {
+        if let Some(stripped) = url.strip_suffix(suffix) {
+            url = stripped.trim_end_matches('/').to_string();
+            break;
+        }
+    }
+    url
+}
+
 impl YggdrasilClient {
     pub fn new(client: reqwest::Client) -> Self {
         Self { client }
     }
 
     /// Authenticate with a Yggdrasil-compatible server.
-    /// `server_url` should be the base URL of the auth server, e.g. `https://authserver.ely.by`.
+    /// `server_url` can be the base URL or root endpoint.
     pub async fn authenticate(
         &self,
         server_url: &str,
@@ -140,7 +171,8 @@ impl YggdrasilClient {
         password: &str,
         client_token: &str,
     ) -> Result<YggdrasilAuthenticateResponse, YggdrasilError> {
-        let url = format!("{}/authserver/authenticate", server_url.trim_end_matches('/'));
+        let base_url = normalize_authlib_url(server_url);
+        let url = format!("{}/authserver/authenticate", base_url);
 
         let request = YggdrasilAuthenticateRequest {
             agent: YggdrasilAgent {
@@ -154,6 +186,16 @@ impl YggdrasilClient {
         };
 
         let response = self.client.post(&url).json(&request).send().await?;
+
+        let response = if response.status() == reqwest::StatusCode::NOT_FOUND {
+            let fallback_url = format!("{}/authenticate", base_url);
+            match self.client.post(&fallback_url).json(&request).send().await {
+                Ok(fallback_resp) if fallback_resp.status() != reqwest::StatusCode::NOT_FOUND => fallback_resp,
+                _ => response,
+            }
+        } else {
+            response
+        };
 
         if response.status() != reqwest::StatusCode::OK {
             return Err(parse_error_response(response).await);
@@ -170,7 +212,8 @@ impl YggdrasilClient {
         access_token: &str,
         client_token: &str,
     ) -> Result<YggdrasilRefreshResponse, YggdrasilError> {
-        let url = format!("{}/authserver/refresh", server_url.trim_end_matches('/'));
+        let base_url = normalize_authlib_url(server_url);
+        let url = format!("{}/authserver/refresh", base_url);
 
         let request = YggdrasilRefreshRequest {
             access_token,
@@ -179,6 +222,16 @@ impl YggdrasilClient {
         };
 
         let response = self.client.post(&url).json(&request).send().await?;
+
+        let response = if response.status() == reqwest::StatusCode::NOT_FOUND {
+            let fallback_url = format!("{}/refresh", base_url);
+            match self.client.post(&fallback_url).json(&request).send().await {
+                Ok(fallback_resp) if fallback_resp.status() != reqwest::StatusCode::NOT_FOUND => fallback_resp,
+                _ => response,
+            }
+        } else {
+            response
+        };
 
         if response.status() != reqwest::StatusCode::OK {
             return Err(parse_error_response(response).await);
@@ -195,7 +248,8 @@ impl YggdrasilClient {
         access_token: &str,
         client_token: &str,
     ) -> Result<bool, YggdrasilError> {
-        let url = format!("{}/authserver/validate", server_url.trim_end_matches('/'));
+        let base_url = normalize_authlib_url(server_url);
+        let url = format!("{}/authserver/validate", base_url);
 
         let request = YggdrasilValidateRequest {
             access_token,
@@ -203,6 +257,16 @@ impl YggdrasilClient {
         };
 
         let response = self.client.post(&url).json(&request).send().await?;
+
+        let response = if response.status() == reqwest::StatusCode::NOT_FOUND {
+            let fallback_url = format!("{}/validate", base_url);
+            match self.client.post(&fallback_url).json(&request).send().await {
+                Ok(fallback_resp) if fallback_resp.status() != reqwest::StatusCode::NOT_FOUND => fallback_resp,
+                _ => response,
+            }
+        } else {
+            response
+        };
 
         // 204 No Content = valid, 403 = invalid
         Ok(response.status() == reqwest::StatusCode::NO_CONTENT)
@@ -262,5 +326,38 @@ mod tests {
         assert!(parsed.is_some());
         assert_eq!(parsed.unwrap().to_string(), "4566e69f-3c73-4302-9f42-97a7da9336b9");
     }
+
+    #[test]
+    fn test_normalize_authlib_url() {
+        assert_eq!(
+            normalize_authlib_url("https://authserver.ely.by/api/authlib-injector"),
+            "https://account.ely.by/api/authlib-injector"
+        );
+        assert_eq!(
+            normalize_authlib_url("https://authserver.ely.by"),
+            "https://account.ely.by/api/authlib-injector"
+        );
+        assert_eq!(
+            normalize_authlib_url("https://ely.by"),
+            "https://account.ely.by/api/authlib-injector"
+        );
+        assert_eq!(
+            normalize_authlib_url("https://account.ely.by"),
+            "https://account.ely.by/api/authlib-injector"
+        );
+        assert_eq!(
+            normalize_authlib_url("https://example.com/api/yggdrasil/authserver/authenticate"),
+            "https://example.com/api/yggdrasil"
+        );
+        assert_eq!(
+            normalize_authlib_url("https://example.com/api/yggdrasil/authserver/"),
+            "https://example.com/api/yggdrasil"
+        );
+        assert_eq!(
+            normalize_authlib_url("https://example.com/api/yggdrasil/authenticate"),
+            "https://example.com/api/yggdrasil"
+        );
+    }
 }
+
 

@@ -91,4 +91,31 @@ impl LauncherDirectories {
             accounts_json: accounts_json.into(),
         }
     }
+
+    pub fn ensure_all(&self) -> std::io::Result<()> {
+        let directories = [
+            self.instances_dir.as_ref(),
+            self.synced_dir.as_ref(),
+            self.skin_library_dir.as_ref(),
+            self.metadata_dir.as_ref(),
+            self.assets_root_dir.as_ref(),
+            self.assets_index_dir.as_ref(),
+            self.assets_objects_dir.as_ref(),
+            self.virtual_legacy_assets_dir.as_ref(),
+            self.libraries_dir.as_ref(),
+            self.log_configs_dir.as_ref(),
+            self.runtime_base_dir.as_ref(),
+            self.sandbox_dir.as_ref(),
+            self.content_library_dir.as_ref(),
+            self.content_meta_dir.as_ref(),
+            self.temp_dir.as_ref(),
+            self.temp_natives_base_dir.as_ref(),
+        ];
+
+        for directory in directories {
+            std::fs::create_dir_all(directory)?;
+        }
+
+        Ok(())
+    }
 }

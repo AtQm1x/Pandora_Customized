@@ -1657,7 +1657,6 @@ impl PlatformWindow for WaylandWindow {
 
     fn resize(&mut self, size: Size<Pixels>) {
         let state = self.borrow();
-        let state_ptr = self.0.clone();
 
         // A popup's placement is the compositor's, so a resize re-runs the positioner and the
         // configure reply drives the buffer resize. Before the first configure the popup is
@@ -1676,32 +1675,13 @@ impl PlatformWindow for WaylandWindow {
             return;
         }
 
-        // Keep window geometry consistent with configure handling. On Wayland, window geometry is
-        // surface-local: resizing should not attempt to translate the window; the compositor
-        // controls placement. We also account for client-side decoration insets and tiling.
-        let window_geometry = inset_by_tiling(
-            Bounds {
-                origin: Point::default(),
-                size,
-            },
-            state.inset(),
-            state.tiling,
-        )
-        .map(|v| f32::from(v) as i32)
-        .map_size(|v| if v <= 0 { 1 } else { v });
-
-        state.surface_state.set_geometry(
-            window_geometry.origin.x,
-            window_geometry.origin.y,
-            window_geometry.size.width,
-            window_geometry.size.height,
-        );
-
-        state
-            .globals
-            .executor
-            .spawn(async move { state_ptr.resize(size) })
-            .detach();
+        if let Some(toplevel) = state.surface_state.toplevel() {
+            let width = (f32::from(size.width) as i32).max(1);
+            let height = (f32::from(size.height) as i32).max(1);
+            toplevel.set_min_size(width, height);
+            toplevel.set_max_size(width, height);
+            state.surface.commit();
+        }
     }
 
     fn scale_factor(&self) -> f32 {

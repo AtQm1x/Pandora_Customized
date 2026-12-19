@@ -120,6 +120,23 @@ impl InstanceConfiguration {
 
     pub fn determine_forge_loader_version(&self, manifest: &ForgeMavenManifest) -> Option<Ustr> {
         if let Some(preferred_loader_version) = self.preferred_loader_version {
+            if preferred_loader_version.starts_with(self.minecraft_version.as_str()) && preferred_loader_version.contains('-') {
+                return Some(preferred_loader_version);
+            }
+
+            let prefixed = Ustr::from(format!("{}-{}", self.minecraft_version, preferred_loader_version).as_str());
+            if manifest.0.contains(&prefixed) {
+                return Some(prefixed);
+            }
+
+            if manifest.0.contains(&preferred_loader_version) {
+                return Some(preferred_loader_version);
+            }
+
+            if !preferred_loader_version.contains('-') {
+                return Some(prefixed);
+            }
+
             return Some(preferred_loader_version);
         }
 
@@ -350,4 +367,42 @@ fn get_shared_library_path_for_name(name: &str) -> Option<Arc<Path>> {
     }
 
     None
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::forge::ForgeMavenManifest;
+
+    #[test]
+    fn test_determine_forge_loader_version() {
+        let manifest = ForgeMavenManifest(vec![
+            "1.20.1-47.4.20".into(),
+            "1.20.1-47.4.29".into(),
+            "1.21.1-52.1.21".into(),
+        ]);
+
+        let mut config = InstanceConfiguration::new("1.20.1".into(), Loader::Forge);
+
+        // Case 1: preferred is unprefixed build number (e.g. from AutoModpack or ATLauncher)
+        config.preferred_loader_version = Some("47.4.29".into());
+        assert_eq!(
+            config.determine_forge_loader_version(&manifest),
+            Some("1.20.1-47.4.29".into())
+        );
+
+        // Case 2: preferred is fully qualified
+        config.preferred_loader_version = Some("1.20.1-47.4.20".into());
+        assert_eq!(
+            config.determine_forge_loader_version(&manifest),
+            Some("1.20.1-47.4.20".into())
+        );
+
+        // Case 3: no preferred version, pick latest for MC version
+        config.preferred_loader_version = None;
+        assert_eq!(
+            config.determine_forge_loader_version(&manifest),
+            Some("1.20.1-47.4.29".into())
+        );
+    }
 }

@@ -170,7 +170,11 @@ pub fn start(runtime: tokio::runtime::Runtime, launcher_dir: Arc<Path>, send: Fr
     };
 
     // Create initial directories
-    let _ = std::fs::create_dir_all(&directories.instances_dir);
+    if let Err(err) = directories.ensure_all() {
+        log::error!("Unable to create launcher directories: {err}");
+        send.send_error(format!("Unable to prepare launcher data directory: {err}"));
+        return;
+    }
     state_file_watching.watch_filesystem(directories.root_launcher_dir.clone(), WatchTarget::RootDir);
 
     // Load accounts
@@ -799,7 +803,7 @@ impl BackendState {
         password: &str,
         authlib_url: &str,
     ) -> Result<(auth::yggdrasil::YggdrasilAuthenticateResponse, Uuid), String> {
-        let authlib_url = authlib_url.trim().trim_end_matches('/');
+        let authlib_url = auth::yggdrasil::normalize_authlib_url(authlib_url);
         if authlib_url.is_empty() {
             return Err("Authlib server URL cannot be empty".into());
         }
@@ -815,7 +819,7 @@ impl BackendState {
 
         log::info!("authlib_injector_authenticate called with email: {}, authlib_url: {}", email, authlib_url);
         let client = auth::yggdrasil::YggdrasilClient::new(self.http_client_provider.client());
-        let yggdrasil_response = match client.authenticate(authlib_url, email.trim(), password, "PandoraLauncher").await {
+        let yggdrasil_response = match client.authenticate(&authlib_url, email.trim(), password, "PandoraLauncher").await {
             Ok(response) => {
                 log::info!("YggdrasilClient::authenticate succeeded. Response profiles: {:?}", response.available_profiles.as_ref().map(|p| p.len()));
                 response
@@ -850,7 +854,7 @@ impl BackendState {
         client_token: &str,
         authlib_url: &str,
     ) -> Result<auth::yggdrasil::YggdrasilRefreshResponse, String> {
-        let authlib_url = authlib_url.trim().trim_end_matches('/');
+        let authlib_url = auth::yggdrasil::normalize_authlib_url(authlib_url);
         if authlib_url.is_empty() {
             return Err("Authlib server URL cannot be empty".into());
         }
@@ -859,7 +863,7 @@ impl BackendState {
         }
         log::info!("authlib_injector_refresh called with authlib_url: {}", authlib_url);
         let client = auth::yggdrasil::YggdrasilClient::new(self.http_client_provider.client());
-        match client.refresh(authlib_url, access_token, client_token).await {
+        match client.refresh(&authlib_url, access_token, client_token).await {
             Ok(res) => {
                 log::info!("YggdrasilClient::refresh succeeded");
                 Ok(res)
@@ -1023,7 +1027,7 @@ impl BackendState {
                 }
             }
 
-            let mod_copies = self.apply_modpack_and_collect_mods(loader, minecraft_version, &mods, &dot_minecraft_dir, &mods_dir, modal_action).await;
+            let mod_copies = self.apply_modpack_and_collect_mods(loader, minecraft_version, &mods, &directories, modal_action).await;
 
             if let Some(instance) = self.instance_state.write().instances.get_mut(id) {
                 instance.set_frozen_mods_folder(true);
@@ -1927,8 +1931,26 @@ pub enum LoginError {
     CancelledByUser,
     #[error("Error refreshing Authlib Injector: {0}")]
     ErrorRefreshingAuthlib(String),
-    #[error("Authlib Injector tokens missing")]
+    #[error("Authlib Injector session expired or tokens are missing; please re-add the account")]
     AuthlibTokensMissing,
+}
+
+impl LoginError {
+    pub fn should_fallback_to_offline(&self) -> bool {
+        matches!(self, Self::AuthlibTokensMissing | Self::ErrorRefreshingAuthlib(_))
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::LoginError;
+
+    #[test]
+    fn authlib_session_errors_fallback_to_offline() {
+        assert!(LoginError::AuthlibTokensMissing.should_fallback_to_offline());
+        assert!(LoginError::ErrorRefreshingAuthlib("expired".into()).should_fallback_to_offline());
+        assert!(!LoginError::NeedsUserInteraction.should_fallback_to_offline());
+    }
 }
 
 pub struct PrelaunchModCopy {

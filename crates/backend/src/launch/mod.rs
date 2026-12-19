@@ -122,7 +122,9 @@ impl Launcher {
 
         launch_tracker.add_count(1);
 
-        let _ = std::fs::create_dir_all(&dot_minecraft_path);
+        std::fs::create_dir_all(&dot_minecraft_path).map_err(|err| {
+            std::io::Error::new(err.kind(), format!("failed to create instance directory {}: {err}", dot_minecraft_path.display()))
+        })?;
 
         let launch_rule_context = LaunchRuleContext {
             is_demo_user: false,
@@ -140,7 +142,9 @@ impl Launcher {
             natives_dirname.push_str("-sandbox");
         }
         let natives_dir = self.directories.temp_natives_base_dir.join(natives_dirname);
-        let _ = std::fs::create_dir_all(&natives_dir);
+        std::fs::create_dir_all(&natives_dir).map_err(|err| {
+            std::io::Error::new(err.kind(), format!("failed to create native library directory {}: {err}", natives_dir.display()))
+        })?;
 
         if add_vanilla_jar == AddVanillaJar::Yes {
             let client_download = &version_info.downloads.client;
@@ -1792,7 +1796,7 @@ async fn do_libraries_load(
                 drop(permit);
                 result
             } else {
-                artifact_path.exists()
+                std::fs::metadata(&artifact_path).map(|m| m.len() > 0).unwrap_or(false)
             };
 
             if valid_hash_on_disk {
@@ -1806,7 +1810,7 @@ async fn do_libraries_load(
             }
 
             let permit = download_semaphore.acquire().await.unwrap();
-            let response = http_client.get(artifact.url.as_str()).send().await?;
+            let response = http_client.get(artifact.url.as_str()).send().await?.error_for_status()?;
             let bytes = Arc::new(response.bytes().await?);
             drop(permit);
 

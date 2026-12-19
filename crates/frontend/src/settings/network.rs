@@ -79,6 +79,30 @@ pub(super) fn create_page() -> SettingPage {
                 ].into(),
                 searched_items: None
             },
+            SettingGroup {
+                title: Some(t::settings::network::curseforge_api),
+                items: vec![
+                    SettingItem {
+                        title: t::settings::network::curseforge_api::api_key,
+                        description: t::settings::network::curseforge_api::api_key_desc,
+                        widget: create_curseforge_api_key_widget(),
+                        ..Default::default()
+                    },
+                ].into(),
+                searched_items: None
+            },
+            SettingGroup {
+                title: Some(t::settings::network::authlib_injector),
+                items: vec![
+                    SettingItem {
+                        title: t::settings::network::authlib_injector::url,
+                        description: t::settings::network::authlib_injector::url_desc,
+                        widget: create_authlib_injector_url_widget(),
+                        ..Default::default()
+                    },
+                ].into(),
+                searched_items: None
+            },
         ].into(),
         searched_groups: None
     }
@@ -307,3 +331,105 @@ fn create_proxy_password_widget() -> SettingItemWidget {
         input.into_any_element()
     }))
 }
+
+fn create_curseforge_api_key_widget() -> SettingItemWidget {
+    SettingItemWidget::Backend(Rc::new(|backend, window, cx| {
+        let mut created = false;
+        let backend_key = backend.curseforge_api_key.as_deref().unwrap_or("");
+        let state = window.use_keyed_state("curseforge-api-key", cx, |window, cx| {
+            created = true;
+            let mut state = InputState::new(window, cx)
+                .masked(true)
+                .placeholder(t::settings::network::curseforge_api::api_key_placeholder());
+            state.set_value(backend_key, window, cx);
+            state
+        });
+        let mut dirty = false;
+        if created {
+            cx.subscribe_in(&state, window, |root, state, event: &InputEvent, window, cx| {
+                if !matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    return;
+                }
+                let raw_val = state.read(cx).value();
+                let trimmed = raw_val.trim();
+                let key = if trimmed.is_empty() { None } else { Some(trimmed.to_string()) };
+                let current_key = root.backend_config().and_then(|b| b.curseforge_api_key.clone());
+                if key != current_key {
+                    root.set_curseforge_api_key(key, cx);
+                }
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    window.blur();
+                }
+            }).detach();
+        } else {
+            let state_read = state.read(cx);
+            if state_read.value() != backend_key {
+                if !state_read.focus_handle(cx).is_focused(window) {
+                    state.update(cx, |state, cx| {
+                        state.set_value(backend_key, window, cx);
+                    });
+                } else {
+                    dirty = true;
+                }
+            }
+        }
+        let is_empty = state.read(cx).value().is_empty();
+        let mut input = Input::new(&state).w(px(250.0));
+        if dirty {
+            input = input.focus_ring(false).border_1().border_color(cx.theme().warning);
+        }
+        if !is_empty {
+            input = input.mask_toggle();
+        }
+        input.into_any_element()
+    }))
+}
+
+fn create_authlib_injector_url_widget() -> SettingItemWidget {
+    SettingItemWidget::Backend(Rc::new(|backend, window, cx| {
+        let mut created = false;
+        let backend_url = backend.authlib_injector_url.as_deref().unwrap_or("");
+        let state = window.use_keyed_state("authlib-injector-url", cx, |window, cx| {
+            created = true;
+            let mut state = InputState::new(window, cx)
+                .placeholder(t::settings::network::authlib_injector::url_placeholder());
+            state.set_value(backend_url, window, cx);
+            state
+        });
+        let mut dirty = false;
+        if created {
+            cx.subscribe_in(&state, window, |root, state, event: &InputEvent, window, cx| {
+                if !matches!(event, InputEvent::PressEnter { .. } | InputEvent::Blur) {
+                    return;
+                }
+                let raw_val = state.read(cx).value();
+                let trimmed = raw_val.trim();
+                let url = if trimmed.is_empty() { None } else { Some(trimmed.to_string()) };
+                let current_url = root.backend_config().and_then(|b| b.authlib_injector_url.clone());
+                if url != current_url {
+                    root.set_authlib_injector_url(url, cx);
+                }
+                if matches!(event, InputEvent::PressEnter { .. }) {
+                    window.blur();
+                }
+            }).detach();
+        } else {
+            let state_read = state.read(cx);
+            if state_read.value() != backend_url {
+                if !state_read.focus_handle(cx).is_focused(window) {
+                    state.update(cx, |state, cx| {
+                        state.set_value(backend_url, window, cx);
+                    });
+                } else {
+                    dirty = true;
+                }
+            }
+        }
+        let mut input = Input::new(&state).w(px(250.0));
+        if dirty {
+            input = input.focus_ring(false).border_1().border_color(cx.theme().warning);
+        }
+        input.into_any_element()
+    }))
+}
+

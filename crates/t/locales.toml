@@ -4758,6 +4758,87 @@ hu = "Proxy jelszó (ha bevan kapcsolva a hitelesítés)"
 en = "(hidden)"
 ru = "(скрыт)"
 
+[settings.network.curseforge_api]
+en = "CurseForge API"
+tr = "CurseForge API"
+pl = "API CurseForge"
+de = "CurseForge-API"
+hu = "CurseForge API"
+sv = "CurseForge API"
+ru = "API CurseForge"
+fr = "API CurseForge"
+it = "API CurseForge"
+
+[settings.network.curseforge_api.api_key]
+en = "API Key"
+tr = "API Anahtarı"
+pl = "Klucz API"
+de = "API-Schlüssel"
+hu = "API kulcs"
+sv = "API-nyckel"
+ru = "Ключ API"
+fr = "Clé API"
+it = "Chiave API"
+
+[settings.network.curseforge_api.api_key_desc]
+en = "Custom API key used for CurseForge mod and modpack requests"
+tr = "CurseForge mod ve mod paketi istekleri için kullanılan özel API anahtarı"
+pl = "Własny klucz API używany do zapytań o mody i paczki CurseForge"
+de = "Benutzerdefinierter API-Schlüssel für CurseForge-Mod- und Modpack-Anfragen"
+hu = "Egyéni API kulcs CurseForge modok és modpackok kéréseihez"
+sv = "Anpassad API-nyckel för CurseForge modd- och modpack-förfrågningar"
+ru = "Пользовательский ключ API для запросов модов и сборок CurseForge"
+fr = "Clé API personnalisée utilisée pour les requêtes de mods et modpacks CurseForge"
+it = "Chiave API personalizzata utilizzata per le richieste di mod e modpack CurseForge"
+
+[settings.network.curseforge_api.api_key_placeholder]
+en = "(using built-in key)"
+tr = "(yerleşik anahtar kullanılıyor)"
+pl = "(używany wbudowany klucz)"
+de = "(integrierter Schlüssel wird verwendet)"
+hu = "(beépített kulcs használatban)"
+sv = "(använder inbyggd nyckel)"
+ru = "(используется встроенный ключ)"
+fr = "(utilisation de la clé intégrée)"
+it = "(utilizzando la chiave integrata)"
+
+[settings.network.authlib_injector]
+en = "Authlib Injector"
+tr = "Authlib Injector"
+pl = "Authlib Injector"
+de = "Authlib Injector"
+hu = "Authlib Injector"
+sv = "Authlib Injector"
+ru = "Authlib Injector"
+fr = "Authlib Injector"
+it = "Authlib Injector"
+
+[settings.network.authlib_injector.url]
+en = "Server URL"
+tr = "Sunucu URL'si"
+pl = "URL serwera"
+de = "Server-URL"
+hu = "Kiszolgáló URL"
+sv = "Server-URL"
+ru = "URL сервера"
+fr = "URL du serveur"
+it = "URL del server"
+
+[settings.network.authlib_injector.url_desc]
+en = "Default Yggdrasil authentication server URL for authlib-injector"
+tr = "authlib-injector için varsayılan Yggdrasil kimlik doğrulama sunucusu URL'si"
+pl = "Domyślny adres URL serwera uwierzytelniania Yggdrasil dla authlib-injector"
+de = "Standard-Yggdrasil-Authentifizierungsserver-URL für authlib-injector"
+hu = "Alapértelmezett Yggdrasil hitelesítési szerver URL authlib-injectorhoz"
+sv = "Standard Yggdrasil-autentiseringsserver-URL för authlib-injector"
+ru = "URL сервера аутентификации Yggdrasil для authlib-injector по умолчанию"
+fr = "URL par défaut du serveur d'authentification Yggdrasil pour authlib-injector"
+it = "URL del server di autenticazione Yggdrasil predefinito per authlib-injector"
+
+[settings.network.authlib_injector.url_placeholder]
+en = "https://example.com/api/yggdrasil"
+
+
 [skins.title]
 en = "Skins"
 tr = "Dış Görünüşler"

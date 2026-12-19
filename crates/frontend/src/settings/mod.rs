@@ -89,6 +89,42 @@ impl SettingsRoot {
         self.update_backend_configuration(cx);
     }
 
+    pub fn set_curseforge_api_key(&mut self, key: Option<String>, cx: &mut Context<Self>) {
+        if self.actual_backend_config.is_some() {
+            self.on_receive_backend_config = if self.temp_backend_config.is_some() {
+                OnReceiveBackendConfig::RequestAgainThenClearTemp
+            } else {
+                OnReceiveBackendConfig::ClearTemp
+            };
+            let pending = self.temp_backend_config.get_or_insert_with(|| self.actual_backend_config.clone().unwrap());
+            pending.curseforge_api_key = key.clone();
+        }
+
+        self.backend_handle.send(MessageToBackend::SetCurseforgeApiKey {
+            key,
+        });
+
+        self.update_backend_configuration(cx);
+    }
+
+    pub fn set_authlib_injector_url(&mut self, url: Option<String>, cx: &mut Context<Self>) {
+        if self.actual_backend_config.is_some() {
+            self.on_receive_backend_config = if self.temp_backend_config.is_some() {
+                OnReceiveBackendConfig::RequestAgainThenClearTemp
+            } else {
+                OnReceiveBackendConfig::ClearTemp
+            };
+            let pending = self.temp_backend_config.get_or_insert_with(|| self.actual_backend_config.clone().unwrap());
+            pending.authlib_injector_url = url.clone();
+        }
+
+        self.backend_handle.send(MessageToBackend::SetAuthlibInjectorUrl {
+            url,
+        });
+
+        self.update_backend_configuration(cx);
+    }
+
     pub fn select_file(
         &mut self,
         message: &'static str,

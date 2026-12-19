@@ -1428,8 +1428,9 @@ impl BackendState {
                 });
             },
             MessageToBackend::SetAuthlibInjectorUrl { url } => {
+                let normalized = url.map(|u| auth::yggdrasil::normalize_authlib_url(&u));
                 self.config.lock().modify(|config| {
-                    config.authlib_injector_url = url;
+                    config.authlib_injector_url = normalized;
                 });
             },
             MessageToBackend::SetCurseforgeApiKey { key } => {
@@ -1601,7 +1602,8 @@ impl BackendState {
                     if let Some(skin) = profile.active_skin() {
                         SkinManager::frontend_request(&backend, skin.url.clone(), skin.variant, result);
                     } else {
-                        let authlib_url = backend.account_info.write().get().accounts.get(&account).and_then(|a| a.authlib_injector_url.clone());
+                        let authlib_url = backend.account_info.write().get().accounts.get(&account).and_then(|a| a.authlib_injector_url.clone())
+                            .or_else(|| backend.config.lock().get().authlib_injector_url.clone());
                         if let Some(url) = authlib_url {
                             let session_url = format!("{}/sessionserver/session/minecraft/profile/{}", url, account.simple());
                             let mut skin_url = None;
@@ -2056,7 +2058,9 @@ impl BackendState {
         modal_action.clear_trackers();
 
         let launch_tracker = modal_action.push_tracker("Launching".into());
-        let authlib_injector_url = self.account_info.write().get().accounts.get(&login_info.uuid).and_then(|a| a.authlib_injector_url.clone());
+        let authlib_injector_url = self.account_info.write().get().accounts.get(&login_info.uuid)
+            .and_then(|a| a.authlib_injector_url.clone())
+            .or_else(|| self.config.lock().get().authlib_injector_url.clone());
         let result = self.launcher.launch(&self.http_client_provider.redirecting(), dot_minecraft, configuration, quick_play, login_info, authlib_injector_url, live_game_output.is_some(), &launch_tracker, &modal_action).await;
 
         if matches!(result, Err(LaunchError::CancelledByUser)) {
@@ -2373,6 +2377,15 @@ impl BackendState {
                 login_result
             },
             Err(ref err) => {
+                if err.should_fallback_to_offline() {
+                    log::warn!("Authlib account login expired or missing tokens; clearing stale session and falling back to offline mode: {err}");
+                    if let Some(selected_account) = selected_account {
+                        let _ = secret_storage.delete_credentials(selected_account).await;
+                    }
+                    login_tracker.set_finished(ProgressTrackerFinishType::Error);
+                    return None;
+                }
+
                 log::error!("Error logging in: {err}");
 
                 if let Some(selected_account) = selected_account {
@@ -2533,16 +2546,17 @@ impl BackendState {
         server_url: &str,
         modal_action: &ModalAction,
     ) {
-        log::info!("Attempting to add authlib-injector account for email: {}, server: {}", email, server_url);
+        let normalized_server_url = auth::yggdrasil::normalize_authlib_url(server_url);
+        log::info!("Attempting to add authlib-injector account for email: {}, server: {} (normalized: {})", email, server_url, normalized_server_url);
         let tracker = modal_action.push_tracker("Authenticating with Authlib server".into());
-        match self.authlib_injector_authenticate(email, password, server_url).await {
+        match self.authlib_injector_authenticate(email, password, &normalized_server_url).await {
             Ok((response, uuid)) => {
                 log::info!("Successfully authenticated authlib-injector account. UUID: {:?}", uuid);
                 
                 let mut credentials = AccountCredentials::default();
                 credentials.yggdrasil_access_token = Some(response.access_token.clone());
                 credentials.yggdrasil_client_token = Some(response.client_token.clone());
-                credentials.yggdrasil_server_url = Some(server_url.trim().trim_end_matches('/').to_string().into());
+                credentials.yggdrasil_server_url = Some(normalized_server_url.clone().into());
                 
                 if let Some(secret_storage) = self.get_secret_storage(Some(modal_action)).await {
                     if let Err(e) = secret_storage.write_credentials(uuid, &credentials).await {
@@ -2561,7 +2575,7 @@ impl BackendState {
                 log::info!("Determined username: {}", username);
 
                 let mut skin_url = None;
-                let session_url = format!("{}/sessionserver/session/minecraft/profile/{}", server_url.trim().trim_end_matches('/'), uuid.simple());
+                let session_url = format!("{}/sessionserver/session/minecraft/profile/{}", normalized_server_url, uuid.simple());
                 if let Ok(response) = self.http_client_provider.client().get(&session_url).send().await {
                     if let Ok(body) = response.text().await {
                         skin_url = BackendState::extract_skin_url_from_profile(&body);
@@ -2575,7 +2589,7 @@ impl BackendState {
                         username,
                         offline: false,
                         head: None,
-                        authlib_injector_url: Some(server_url.trim().trim_end_matches('/').to_string()),
+                        authlib_injector_url: Some(normalized_server_url),
                     });
                     account_info.selected_account = Some(uuid);
                 });
